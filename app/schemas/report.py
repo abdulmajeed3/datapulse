@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class ReportCreateRequest(BaseModel):
     dataset_id: uuid.UUID
-    title: str = Field(min_length=1, max_length=255)
+    title: str | None = Field(None, min_length=1, max_length=255)
 
 
 class ReportResponse(BaseModel):

@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Rate limiting
     auth_rate_limit: int = 20
 
+    # AI insights
+    anthropic_api_key: str | None = None
+    anthropic_model: str = "claude-haiku-5-5"
+
     @field_validator("app_log_level")
     @classmethod
     def validate_log_level(cls, v: str) -> str:

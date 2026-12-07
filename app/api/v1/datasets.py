@@ -12,16 +12,20 @@ from app.core.exceptions import (
 )
 from app.schemas.common import PaginatedResponse
 from app.schemas.dataset import (
+    ColumnLabelsResponse,
     DatasetListItem,
     DatasetPreviewResponse,
     DatasetResponse,
     DatasetUpdateRequest,
+    InsightResponse,
     QualityResponse,
     StatisticsResponse,
 )
 from app.services.dataset_service import (
     create_dataset,
     delete_dataset,
+    get_ai_insight,
+    get_column_label_suggestions,
     get_dataset_for_user,
     get_dataset_preview,
     get_quality_analysis,
@@ -156,6 +160,34 @@ async def statistics(
 ) -> StatisticsResponse:
     try:
         return await get_statistics(db, dataset_id, current_user.id)
+    except Exception as exc:
+        _handle_dataset_errors(exc)
+        raise
+
+
+@router.get("/{dataset_id}/insight", response_model=InsightResponse)
+async def dataset_ai_insight(
+    dataset_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: DB,
+) -> InsightResponse:
+    """Generate an AI-powered natural language summary of the dataset's statistics and quality."""
+    try:
+        return await get_ai_insight(db, dataset_id, current_user.id)
+    except Exception as exc:
+        _handle_dataset_errors(exc)
+        raise
+
+
+@router.get("/{dataset_id}/column-labels", response_model=ColumnLabelsResponse)
+async def column_label_suggestions(
+    dataset_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: DB,
+) -> ColumnLabelsResponse:
+    """Suggest human-readable labels for each column using AI."""
+    try:
+        return await get_column_label_suggestions(db, dataset_id, current_user.id)
     except Exception as exc:
         _handle_dataset_errors(exc)
         raise

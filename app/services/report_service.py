@@ -27,6 +27,24 @@ async def create_report(db: AsyncSession, owner: User, data: ReportCreateRequest
     if dataset.status != ProcessingStatus.READY:
         raise ProcessingError(f"Dataset is not ready (status: {dataset.status}).")
 
+    # Resolve title: auto-generate via AI when omitted
+    title = data.title
+    if title is None:
+        from app.analytics.ai_insights import generate_report_title
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        if settings.anthropic_api_key:
+            col_names = [col.name for col in sorted(dataset.columns, key=lambda c: c.position)]
+            title = await generate_report_title(
+                dataset_name=dataset.name,
+                column_names=col_names,
+                api_key=settings.anthropic_api_key,
+                model=settings.anthropic_model,
+            )
+        else:
+            title = f"Report: {dataset.name}"
+
     quality = await get_quality_analysis(db, data.dataset_id, owner.id)
     statistics = await get_statistics(db, data.dataset_id, owner.id)
 
@@ -48,7 +66,7 @@ async def create_report(db: AsyncSession, owner: User, data: ReportCreateRequest
     report = Report(
         dataset_id=data.dataset_id,
         owner_id=owner.id,
-        title=data.title,
+        title=title,
         snapshot_json=json.dumps(snapshot, default=str),
     )
     db.add(report)

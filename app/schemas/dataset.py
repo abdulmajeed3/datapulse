@@ -146,3 +146,27 @@ class StatisticsResponse(BaseModel):
     total_rows: int
     total_columns: int
     columns: list[ColumnStats]
+
+
+# ─── AI schemas ──────────────────────────────────────────────────────
+
+
+class InsightResponse(BaseModel):
+    dataset_id: uuid.UUID
+    summary: str
+    quality_summary: str
+    key_findings: list[str]
+    suggestions: list[str]
+    model_used: str
+
+
+class ColumnLabelSuggestion(BaseModel):
+    original_name: str
+    suggested_label: str
+    rationale: str
+
+
+class ColumnLabelsResponse(BaseModel):
+    dataset_id: uuid.UUID
+    suggestions: list[ColumnLabelSuggestion]
+    model_used: str

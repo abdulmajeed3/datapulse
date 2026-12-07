@@ -17,6 +17,9 @@ DataPulse lets authenticated users upload CSV and JSON datasets, inspect data qu
 - **Secure authentication** — JWT access tokens (15 min) + refresh-token rotation with SHA-256 hashed storage; Argon2id password hashing
 - **Dataset upload** — CSV and JSON; content validation, encoding detection, configurable size and row limits
 - **Dataset search** — filter the dataset list by name with a case-insensitive substring query (`?search=`)
+- **AI-powered insights** — natural language summary of dataset structure, quality, and statistics via the Anthropic API (`GET /datasets/{id}/insight`)
+- **AI column labels** — human-readable label suggestions for cryptic column names (`GET /datasets/{id}/column-labels`)
+- **AI report titles** — when `title` is omitted from `POST /reports/`, Claude auto-generates a descriptive title from the dataset name and columns
 - **Data quality analysis** — missing-value counts, duplicate detection, empty-column detection, structured findings
 - **Summary statistics** — numeric (mean, median, std, percentiles), categorical (top values, unique count), datetime (range)
 - **Persisted reports** — immutable snapshots combining metadata, quality, and statistics; survives dataset deletion
@@ -326,14 +329,81 @@ curl -s http://localhost:8000/api/v1/datasets/$DATASET_ID/statistics \
   -H "Authorization: Bearer $TOKEN" | jq '.columns[] | select(.name == "age")'
 ```
 
+### Generate AI-powered insights
+
+```bash
+curl -s http://localhost:8000/api/v1/datasets/$DATASET_ID/insight \
+  -H "Authorization: Bearer $TOKEN" | jq
+```
+
+Example response:
+```json
+{
+  "dataset_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "summary": "This dataset appears to contain customer demographic and performance data with 1,000 records across 5 attributes. It likely originates from a CRM or HR system and is suitable for segmentation or predictive modelling.",
+  "quality_summary": "Overall data quality is good with minor gaps. The 'age' column has 1.2% missing values and 3 duplicate rows were detected.",
+  "key_findings": [
+    "The 'score' column has a mean of 85.2 with a narrow range of 60–100, indicating a consistent distribution.",
+    "The 'age' column ranges from 18 to 65 with a mean of 32.5, suggesting a predominantly young-to-middle-aged population.",
+    "3 duplicate rows detected (0.3% of total), which may skew aggregation results."
+  ],
+  "suggestions": [
+    "Impute or drop the 12 missing 'age' values before modelling.",
+    "Investigate and deduplicate the 3 duplicate rows.",
+    "Bin the 'age' column into cohorts (e.g. 18–30, 31–50, 51+) for categorical analysis."
+  ],
+  "model_used": "claude-haiku-5-5"
+}
+```
+
+> **Note:** This endpoint requires `ANTHROPIC_API_KEY` to be set. See [Configuration Reference](#configuration-reference).
+
+### Get AI column label suggestions
+
+```bash
+curl -s http://localhost:8000/api/v1/datasets/$DATASET_ID/column-labels \
+  -H "Authorization: Bearer $TOKEN" | jq
+```
+
+Example response:
+```json
+{
+  "dataset_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "suggestions": [
+    {
+      "original_name": "cust_id",
+      "suggested_label": "Customer ID",
+      "rationale": "The 'cust_' prefix is a common abbreviation for customer, making 'Customer ID' the natural expansion."
+    },
+    {
+      "original_name": "txn_amt",
+      "suggested_label": "Transaction Amount",
+      "rationale": "'txn' is a standard abbreviation for transaction and 'amt' for amount in financial datasets."
+    }
+  ],
+  "model_used": "claude-haiku-5-5"
+}
+```
+
+> **Note:** This endpoint requires `ANTHROPIC_API_KEY` to be set.
+
 ### Generate a report
 
 ```bash
+# With an explicit title
 curl -s -X POST http://localhost:8000/api/v1/reports/ \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"dataset_id\":\"$DATASET_ID\",\"title\":\"Q1 2024 Analysis\"}" | jq
+
+# Without a title — Claude auto-generates one from the dataset name and columns
+curl -s -X POST http://localhost:8000/api/v1/reports/ \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"dataset_id\":\"$DATASET_ID\"}" | jq
 ```
+
+> **Note:** Auto-generated titles require `ANTHROPIC_API_KEY`. Without it, the title defaults to `"Report: <dataset name>"`.
 
 ---
 
@@ -388,6 +458,8 @@ All settings are loaded from environment variables (or a `.env` file). See [`.en
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token lifetime |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:8000` | Allowed CORS origins |
+| `ANTHROPIC_API_KEY` | *(optional)* | Anthropic API key — required for AI insights, column labels, and auto report titles |
+| `ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model for all AI features (`claude-opus-5-5` for richer output) |
 
 ---
 

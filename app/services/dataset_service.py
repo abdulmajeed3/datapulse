@@ -17,8 +17,10 @@ from app.core.exceptions import ForbiddenError, NotFoundError, ProcessingError, 
 from app.models.dataset import Dataset, DatasetColumn, ProcessingStatus
 from app.models.user import User
 from app.schemas.dataset import (
+    ColumnLabelsResponse,
     DatasetPreviewResponse,
     DatasetUpdateRequest,
+    InsightResponse,
     PreviewRow,
     QualityResponse,
     StatisticsResponse,
@@ -368,4 +370,74 @@ async def get_statistics(
         total_rows=stats_report.total_rows,
         total_columns=stats_report.total_columns,
         columns=col_stats,
+    )
+
+
+async def get_ai_insight(
+    db: AsyncSession,
+    dataset_id: uuid.UUID,
+    user_id: uuid.UUID,
+) -> InsightResponse:
+    from app.analytics.ai_insights import generate_dataset_insights
+
+    dataset = await get_dataset_for_user(db, dataset_id, user_id)
+
+    if dataset.status != ProcessingStatus.READY:
+        raise ProcessingError(f"Dataset is not ready (status: {dataset.status}).")
+
+    settings = get_settings()
+    if not settings.anthropic_api_key:
+        raise ProcessingError(
+            "AI insights require ANTHROPIC_API_KEY to be configured. "
+            "Set it in your .env file or environment."
+        )
+
+    quality = await get_quality_analysis(db, dataset_id, user_id)
+    statistics = await get_statistics(db, dataset_id, user_id)
+
+    return await generate_dataset_insights(
+        dataset_id=dataset_id,
+        name=dataset.name,
+        row_count=dataset.row_count,
+        column_count=dataset.column_count,
+        original_filename=dataset.original_filename,
+        quality=quality,
+        statistics=statistics,
+        api_key=settings.anthropic_api_key,
+        model=settings.anthropic_model,
+    )
+
+
+async def get_column_label_suggestions(
+    db: AsyncSession,
+    dataset_id: uuid.UUID,
+    user_id: uuid.UUID,
+) -> ColumnLabelsResponse:
+    from app.analytics.ai_insights import generate_column_labels
+
+    dataset = await get_dataset_for_user(db, dataset_id, user_id)
+
+    if dataset.status != ProcessingStatus.READY:
+        raise ProcessingError(f"Dataset is not ready (status: {dataset.status}).")
+
+    settings = get_settings()
+    if not settings.anthropic_api_key:
+        raise ProcessingError(
+            "Column label suggestions require ANTHROPIC_API_KEY to be configured. "
+            "Set it in your .env file or environment."
+        )
+
+    columns = [
+        (col.name, col.inferred_type) for col in sorted(dataset.columns, key=lambda c: c.position)
+    ]
+    suggestions = await generate_column_labels(
+        dataset_name=dataset.name,
+        columns=columns,
+        api_key=settings.anthropic_api_key,
+        model=settings.anthropic_model,
+    )
+    return ColumnLabelsResponse(
+        dataset_id=dataset_id,
+        suggestions=suggestions,
+        model_used=settings.anthropic_model,
     )
